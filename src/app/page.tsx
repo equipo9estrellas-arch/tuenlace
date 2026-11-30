@@ -162,7 +162,7 @@ export default function Home() {
                 <Palabras texto="Claros, en euros y sin permanencia." cursiva={['euros']} />
               </h2>
               <p className="mt-6 max-w-[26rem] text-[16px] leading-[1.6] text-[var(--l-tenue)]" data-r>
-                Créala gratis y, al publicarla, tienes 14 días gratis. Después, precio mensual más IGIC, con factura
+                Créala gratis y, al publicarla, tienes 14 días gratis. Después, precio mensual con IGIC incluido y factura
                 española. Cancelas en un clic.
               </p>
             </div>
@@ -189,7 +189,7 @@ export default function Home() {
                   <div className="flex flex-col items-start gap-5 md:items-end md:text-right">
                     <p>
                       <span className="l-display text-[3.4rem] leading-none">{precioEnEuros(plan.precioMensualCentimos)}</span>
-                      <span className="mt-2 block text-[13px] text-[var(--l-tenue)]">+ IGIC al mes</span>
+                      <span className="mt-2 block text-[13px] text-[var(--l-tenue)]">al mes, IGIC incluido</span>
                     </p>
                     <Link
                       href={plan.clave === 'AGENCIA' ? '/agencias' : '/crear'}
@@ -221,7 +221,7 @@ export default function Home() {
             </Link>
           </div>
           <p className="mt-5 text-[13px] text-[var(--l-tenue)]" data-r>
-            Desde {precioEnEuros(PLANES.ESENCIAL.precioMensualCentimos)} + IGIC al mes, después de los 14 días gratis.
+            Desde {precioEnEuros(PLANES.ESENCIAL.precioMensualCentimos)} al mes, IGIC incluido, después de los 14 días gratis.
           </p>
         </div>
       </section>
