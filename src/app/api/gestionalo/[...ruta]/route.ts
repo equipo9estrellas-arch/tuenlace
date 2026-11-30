@@ -16,7 +16,9 @@ import { registrar } from '@/lib/admin'
 import { env } from '@/lib/env'
 import { autorizar, cabecerasCors, type Modulo, type Nivel } from '@/lib/gestionalo'
 import { firmarFicha, firmarSesion, leerFicha, ponerCookieSesion } from '@/lib/session'
-import { PLANES, type ClavePlan } from '@/lib/planes'
+import { DIAS_PRUEBA, PLANES, type ClavePlan } from '@/lib/planes'
+import { codigosSinColaborador, detalleAfiliado, listarAfiliados, type DatosAfiliado } from '@/lib/afiliados'
+import * as colaboradores from '@/lib/afiliados-ops'
 
 const PLANES_ELEGIBLES: ClavePlan[] = ['ESENCIAL', 'AGENCIA']
 
@@ -97,6 +99,9 @@ export async function GET(peticion: Request, { params }: Ctx) {
         })),
         claveSinPlan: 'GRATIS',
         estadosCuenta: NOMBRE_ESTADO,
+        // Días gratis al suscribirse (con tarjeta, en Stripe), solo la primera vez.
+        diasPrueba: DIAS_PRUEBA,
+        tiposComision: { PORCENTAJE: '% de cada cuota sin IGIC', FIJO: 'Importe fijo por cuota' },
         appUrl: env.appUrl,
       },
     })
@@ -139,6 +144,23 @@ export async function GET(peticion: Request, { params }: Ctx) {
     return json(peticion, { ok: true, datos: await listarDenuncias(url.searchParams.get('ver') !== 'resueltas') })
   }
 
+  if (ruta[0] === 'afiliados') {
+    const { fallo } = await exigir(peticion, 'afiliados', 'ver')
+    if (fallo) return fallo
+    if (ruta.length === 1) {
+      const [lista, sinColaborador] = await Promise.all([listarAfiliados(), codigosSinColaborador()])
+      const totales = lista.reduce(
+        (t, a) => ({ pendienteCentimos: t.pendienteCentimos + a.pendienteCentimos, pagadoCentimos: t.pagadoCentimos + a.pagadoCentimos, clientes: t.clientes + a.clientes }),
+        { pendienteCentimos: 0, pagadoCentimos: 0, clientes: 0 },
+      )
+      return json(peticion, { ok: true, datos: { afiliados: lista, totales, codigosSinColaborador: sinColaborador } })
+    }
+    if (ruta.length === 2) {
+      const d = await detalleAfiliado(ruta[1])
+      return d ? json(peticion, { ok: true, datos: d }) : error(peticion, 'Ese colaborador no existe.', 404)
+    }
+  }
+
   if (ruta[0] === 'registro' && ruta.length === 1) {
     const { fallo } = await exigir(peticion, 'registro', 'ver')
     if (fallo) return fallo
@@ -150,10 +172,53 @@ export async function GET(peticion: Request, { params }: Ctx) {
 
 // ── Acciones ─────────────────────────────────────────────────────────────────
 
+function datosColaborador(c: Record<string, unknown>): Partial<DatosAfiliado> {
+  return {
+    codigo: txt(c.codigo),
+    nombre: txt(c.nombre),
+    email: txt(c.email) || null,
+    telefono: txt(c.telefono) || null,
+    tipo: c.tipo === 'FIJO' ? 'FIJO' : 'PORCENTAJE',
+    cantidad: Number(c.cantidad),
+    meses: Number(c.meses ?? 0),
+    notas: txt(c.notas) || null,
+    ...(typeof c.activo === 'boolean' ? { activo: c.activo } : {}),
+  }
+}
+
 export async function POST(peticion: Request, { params }: Ctx) {
-  const [recurso, id, accion, ...resto] = (await params).ruta
-  if (!id || !accion || resto.length) return error(peticion, 'No existe esa ruta.', 404)
+  const ruta = (await params).ruta
   const c = await cuerpoDe(peticion)
+
+  // Colaboradores: POST afiliados (crear) y POST afiliados/:id/<acción>.
+  if (ruta[0] === 'afiliados') {
+    const [, id, accion, ...sobra] = ruta
+    if (sobra.length) return error(peticion, 'No existe esa ruta.', 404)
+    const nivel: Nivel = accion === 'pagar' ? 'admin' : 'editar'
+    const { actor, fallo } = await exigir(peticion, 'afiliados', nivel)
+    if (fallo) return fallo
+    if (!id) return resultado(peticion, await colaboradores.nuevoColaborador(actor!, datosColaborador(c)))
+    switch (accion) {
+      case 'editar':
+        return resultado(peticion, await colaboradores.cambiarColaborador(actor!, id, datosColaborador(c)))
+      case 'activar':
+        return resultado(peticion, await colaboradores.activarColaborador(actor!, id, c.activo !== false))
+      case 'pagar': {
+        const ids = Array.isArray(c.ids) ? c.ids.map(txt).filter(Boolean) : undefined
+        return resultado(peticion, await colaboradores.pagarColaborador(actor!, id, ids))
+      }
+    }
+    return error(peticion, 'No existe esa ruta.', 404)
+  }
+
+  const [recurso, id, accion, ...resto] = ruta
+  if (!id || !accion || resto.length) return error(peticion, 'No existe esa ruta.', 404)
+
+  if (recurso === 'cuentas' && accion === 'afiliado') {
+    const { actor, fallo } = await exigir(peticion, 'afiliados', 'editar')
+    if (fallo) return fallo
+    return resultado(peticion, await colaboradores.ligarCuentaAColaborador(actor!, id, txt(c.afiliadoId) || null))
+  }
 
   if (recurso === 'cuentas') {
     const nivel: Nivel = accion === 'borrar' ? 'admin' : 'editar'
