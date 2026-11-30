@@ -1,4 +1,3 @@
-import { DIAS_PRUEBA } from './planes'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { db, loginTokens, memberships, organizations, users } from '@/db'
 import { createToken, sha256 } from './ids-y-hash'
@@ -213,9 +212,9 @@ export async function asegurarOrganizacion(
     .values({
       nombre: nombreSugerido?.trim() || 'Mi cuenta',
       tipo: 'PERSONAL',
+      // Sin plan: lo prepara todo, y para publicar se suscribe (con 14 días
+      // de prueba en Stripe la primera vez).
       plan: 'GRATIS',
-      // No hay plan gratis: empieza la prueba de 15 días con todo Esencial.
-      pruebaHasta: new Date(Date.now() + DIAS_PRUEBA * 86_400_000),
     })
     .returning({ id: organizations.id })
 

@@ -79,6 +79,8 @@ export async function activarPagoPorEnlace(pago: PagoPorEnlace): Promise<Resulta
       stripeSubscriptionId: pago.subscriptionId,
       planHasta: suscripcion.datos.hasta,
       planAnual: false,
+      suscripcionEstado: suscripcion.datos.estado,
+      pruebaUsadaEn: org?.pruebaUsadaEn ?? new Date(),
       actualizadoEn: new Date(),
     })
     .where(eq(organizations.id, orgId))

@@ -34,6 +34,13 @@ export type Sesion = {
   diasPrueba: number
   /** Sin plan de pago y sin prueba: su página no se publica. */
   sinPlan: boolean
+  /**
+   * Nunca ha tenido suscripción ni prueba: al suscribirse le tocan los 14
+   * días de prueba de Stripe.
+   */
+  puedeProbar: boolean
+  /** Suscrito y en los días de prueba de Stripe (todavía no se le ha cobrado). */
+  enPruebaStripe: boolean
   rol: 'PROPIETARIO' | 'ADMIN' | 'EDITOR' | 'CLIENTE'
   /**
    * Si un superadmin está viendo la cuenta: su id de usuario en TUENLACE o,
@@ -176,6 +183,9 @@ export async function obtenerSesion(): Promise<Sesion | null> {
       orgTipo: organizations.tipo,
       planContratado: organizations.plan,
       pruebaHasta: organizations.pruebaHasta,
+      pruebaUsadaEn: organizations.pruebaUsadaEn,
+      suscripcionEstado: organizations.suscripcionEstado,
+      stripeCustomerId: organizations.stripeCustomerId,
       rol: memberships.rol,
       suplantadoPorId: sessions.suplantadoPor,
       suplantadoEmail: sessions.suplantadoEmail,
@@ -189,7 +199,7 @@ export async function obtenerSesion(): Promise<Sesion | null> {
 
   const fila = filas[0]
   if (!fila) return null
-  const { suplantadoPorId, suplantadoEmail, ...f } = fila
+  const { suplantadoPorId, suplantadoEmail, pruebaUsadaEn, suscripcionEstado, stripeCustomerId, ...f } = fila
   const plan = planEfectivo(f.planContratado, f.pruebaHasta)
   const dePago = esDePago(f.planContratado)
   return {
@@ -198,6 +208,8 @@ export async function obtenerSesion(): Promise<Sesion | null> {
     enPrueba: !dePago && plan !== 'GRATIS',
     diasPrueba: dePago ? 0 : diasDePrueba(f.pruebaHasta),
     sinPlan: plan === 'GRATIS',
+    puedeProbar: !pruebaUsadaEn && !f.pruebaHasta && !stripeCustomerId,
+    enPruebaStripe: dePago && suscripcionEstado === 'trialing',
     suplantadoPor: suplantadoPorId ?? suplantadoEmail,
     suplantadoDesdeCentral: !suplantadoPorId && Boolean(suplantadoEmail),
   }

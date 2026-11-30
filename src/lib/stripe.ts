@@ -99,6 +99,10 @@ export async function crearSesionDeCompra(opciones: {
   /** Si la organización ya compró antes, se reutiliza su cliente de Stripe. */
   customerId: string | null
   baseUrl: string
+  /** Días de prueba de Stripe: solo la primera suscripción de la cuenta. */
+  diasPrueba?: number
+  /** Código de colaborador ya validado. Viaja en los metadatos. */
+  afiliado?: string
 }): Promise<Respuesta<{ url: string }>> {
   const price = precioDe(opciones.plan)
   if (!price) return { ok: false, error: 'Ese plan todavía no está a la venta.' }
@@ -118,8 +122,13 @@ export async function crearSesionDeCompra(opciones: {
     // los metadatos de la suscripción (no solo de la sesión) porque las
     // renovaciones y las bajas llegan como eventos de la suscripción, que ya no
     // llevan la sesión de compra.
-    subscription_data: { metadata: { orgId: opciones.orgId, plan: opciones.plan } },
-    metadata: { orgId: opciones.orgId, plan: opciones.plan },
+    subscription_data: {
+      metadata: { orgId: opciones.orgId, plan: opciones.plan, ...(opciones.afiliado ? { afiliado: opciones.afiliado } : {}) },
+      // Prueba con tarjeta: no se cobra hasta que acaba. Stripe avisa por
+      // correo antes del primer cobro.
+      ...(opciones.diasPrueba ? { trial_period_days: opciones.diasPrueba } : {}),
+    },
+    metadata: { orgId: opciones.orgId, plan: opciones.plan, ...(opciones.afiliado ? { afiliado: opciones.afiliado } : {}) },
     allow_promotion_codes: 'true',
     // Impuesto según la dirección del cliente (IGIC en Canarias). Requiere
     // tener dadas de alta las registraciones fiscales en Stripe Tax.
@@ -263,7 +272,17 @@ export type EventoStripe = {
  * plan por accidente.
  */
 export function cambioDePlan(evento: EventoStripe):
-  | { orgId: string; plan: ClavePlan | 'GRATIS'; customerId: string | null; subscriptionId: string | null; hasta: Date | null }
+  | {
+      orgId: string
+      plan: ClavePlan | 'GRATIS'
+      customerId: string | null
+      subscriptionId: string | null
+      hasta: Date | null
+      /** trialing, active, past_due, canceled… */
+      estado: string | null
+      /** Código de colaborador que viajó en los metadatos (compra desde el panel). */
+      afiliado: string | null
+    }
   | null {
   const obj = evento.data.object
   const metadatos = (obj.metadata ?? {}) as Record<string, string>
@@ -285,6 +304,8 @@ export function cambioDePlan(evento: EventoStripe):
         customerId: obj.customer ? String(obj.customer) : null,
         subscriptionId: String(obj.id ?? '') || null,
         hasta: finDelPeriodo(obj),
+        estado: estado || null,
+        afiliado: metadatos.afiliado ?? null,
       }
     }
 
@@ -297,6 +318,8 @@ export function cambioDePlan(evento: EventoStripe):
         customerId: obj.customer ? String(obj.customer) : null,
         subscriptionId: null,
         hasta: null,
+        estado: 'canceled',
+        afiliado: null,
       }
     }
 
@@ -326,6 +349,24 @@ export type PagoPorEnlace = {
   nombre: string | null
   subscriptionId: string
   customerId: string | null
+  /** Lo que escribió en el campo «Código de colaborador» del payment link. */
+  codigoAfiliado?: string | null
+}
+
+/** La clave del campo personalizado del payment link (Stripe: solo letras y números). */
+export const CAMPO_CODIGO_AFILIADO = 'codigocolaborador'
+
+function codigoDeCampos(obj: Record<string, unknown>): string | null {
+  const campos = obj.custom_fields
+  if (!Array.isArray(campos)) return null
+  // La clave la pone el panel de Stripe a partir de la etiqueta, así que se
+  // acepta también cualquier campo cuya etiqueta o clave diga «colaborador».
+  for (const c of campos as Array<{ key?: string; label?: { custom?: string | null }; text?: { value?: string | null } }>) {
+    const esElCampo =
+      c?.key === CAMPO_CODIGO_AFILIADO || /colaborador/i.test(c?.key ?? '') || /colaborador/i.test(c?.label?.custom ?? '')
+    if (esElCampo && c.text?.value) return String(c.text.value)
+  }
+  return null
 }
 
 /**
@@ -348,6 +389,36 @@ export function pagoPorEnlace(evento: EventoStripe): PagoPorEnlace | null {
     nombre: detalles.name?.trim() || null,
     subscriptionId: String(obj.subscription),
     customerId: obj.customer ? String(obj.customer) : null,
+    codigoAfiliado: codigoDeCampos(obj),
+  }
+}
+
+/**
+ * Una factura cobrada (invoice.paid): de qué suscripción es y cuánto se ha
+ * cobrado SIN IGIC. La factura de una prueba es de 0 € y no cuenta.
+ *
+ * Desde la API 2025-03-31 la suscripción y sus metadatos van en
+ * `parent.subscription_details`; antes iban en la raíz. Se miran los dos.
+ */
+export function facturaPagada(evento: EventoStripe):
+  | { id: string; subscriptionId: string | null; customerId: string | null; orgId: string | null; baseCentimos: number }
+  | null {
+  if (evento.type !== 'invoice.paid') return null
+  const f = evento.data.object as Record<string, unknown>
+  const detalles = ((f.parent as Record<string, unknown> | undefined)?.subscription_details ?? {}) as {
+    subscription?: string
+    metadata?: Record<string, string>
+  }
+  const subscriptionId = detalles.subscription ?? (typeof f.subscription === 'string' ? f.subscription : null)
+  const metadatos = detalles.metadata ?? ((f.subscription_details as { metadata?: Record<string, string> } | undefined)?.metadata ?? {})
+  const sinImpuesto = Number(f.total_excluding_tax)
+  const base = Number.isFinite(sinImpuesto) ? sinImpuesto : Number(f.amount_paid ?? 0) - Number(f.tax ?? 0)
+  return {
+    id: String(f.id ?? ''),
+    subscriptionId,
+    customerId: f.customer ? String(f.customer) : null,
+    orgId: metadatos.orgId ?? null,
+    baseCentimos: Number.isFinite(base) ? Math.max(0, Math.round(base)) : 0,
   }
 }
 

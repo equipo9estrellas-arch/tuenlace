@@ -30,13 +30,19 @@ export const NOMBRE_ESTADO: Record<EstadoCuenta, string> = {
 
 /**
  * De pago: plan de pago con suscripción en Stripe. Cortesía: plan de pago
- * puesto a mano, sin suscripción (no cobra). Prueba y caducada: sin plan.
+ * puesto a mano, sin suscripción (no cobra). Prueba: en los 14 días gratis de
+ * Stripe (o en la prueba antigua). Caducada: sin plan (sin publicar o de baja).
  */
 export function estadoCuenta(
-  o: { plan: string; stripeSubscriptionId: string | null; pruebaHasta: Date | null },
+  o: { plan: string; stripeSubscriptionId: string | null; pruebaHasta: Date | null; suscripcionEstado?: string | null },
   ahora = new Date(),
 ): EstadoCuenta {
-  if (esDePago(o.plan)) return o.stripeSubscriptionId ? 'PAGO' : 'CORTESIA'
+  if (esDePago(o.plan)) {
+    if (!o.stripeSubscriptionId) return 'CORTESIA'
+    // Suscrito pero en los 14 días gratis de Stripe: aún no ha pagado nada.
+    return o.suscripcionEstado === 'trialing' ? 'PRUEBA' : 'PAGO'
+  }
+  // CADUCADA = sin plan: nunca ha publicado, o se dio de baja.
   return o.pruebaHasta && o.pruebaHasta > ahora ? 'PRUEBA' : 'CADUCADA'
 }
 
@@ -45,11 +51,11 @@ function condicionEstado(estado: EstadoCuenta): SQL {
   const conPlan = sql`${organizations.plan} <> 'GRATIS'`
   switch (estado) {
     case 'PAGO':
-      return sql`${conPlan} and ${organizations.stripeSubscriptionId} is not null`
+      return sql`${conPlan} and ${organizations.stripeSubscriptionId} is not null and coalesce(${organizations.suscripcionEstado}, '') <> 'trialing'`
     case 'CORTESIA':
       return sql`${conPlan} and ${organizations.stripeSubscriptionId} is null`
     case 'PRUEBA':
-      return sql`${organizations.plan} = 'GRATIS' and ${organizations.pruebaHasta} > now()`
+      return sql`((${organizations.plan} = 'GRATIS' and ${organizations.pruebaHasta} > now()) or (${conPlan} and ${organizations.stripeSubscriptionId} is not null and ${organizations.suscripcionEstado} = 'trialing'))`
     case 'CADUCADA':
       return sql`${organizations.plan} = 'GRATIS' and (${organizations.pruebaHasta} is null or ${organizations.pruebaHasta} <= now())`
   }
@@ -145,6 +151,8 @@ export async function listarCuentas(filtro: { q?: string; estado?: EstadoCuenta 
       plan: organizations.plan,
       pruebaHasta: organizations.pruebaHasta,
       stripeSubscriptionId: organizations.stripeSubscriptionId,
+      suscripcionEstado: organizations.suscripcionEstado,
+      afiliadoCodigo: organizations.afiliadoCodigo,
       creadoEn: organizations.creadoEn,
     })
     .from(organizations)

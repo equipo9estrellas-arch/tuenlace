@@ -22,7 +22,7 @@ export const CONTACTO = {
   jurisdiccion: 'Santa Cruz de Tenerife',
 } as const
 
-export const ACTUALIZADO = '18 de noviembre de 2026'
+export const ACTUALIZADO = '30 de noviembre de 2026'
 
 export type Bloque = { titulo?: string; parrafos?: string[]; lista?: string[] }
 export type Documento = { titulo: string; descripcion: string; bloques: Bloque[] }
@@ -217,7 +217,7 @@ export const DOCUMENTOS: Record<string, Documento> = {
       {
         titulo: 'Prueba gratis',
         parrafos: [
-          'Al darte de alta tienes 15 días de prueba con todo lo del plan Esencial, sin dar ninguna tarjeta. Si al terminar no activas un plan, tu página deja de verse, pero no se borra nada: vuelve tal cual en cuanto lo actives.',
+          'Puedes crear y preparar tu página gratis. Para publicarla eliges un plan, y la primera vez los primeros 14 días son gratis: te pedimos la tarjeta, no se cobra nada hasta que terminan y, si cancelas antes, no pagas nada. Si te das de baja o dejas de pagar, tu página deja de verse, pero no se borra nada: vuelve tal cual en cuanto actives un plan.',
         ],
       },
       {

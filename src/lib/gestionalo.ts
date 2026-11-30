@@ -20,7 +20,7 @@ import type { Actor } from './admin'
 
 export type Nivel = 'ver' | 'editar' | 'admin'
 export const APP_ID = 'tuenlace'
-export const MODULOS = ['resumen', 'cuentas', 'paginas', 'denuncias', 'registro'] as const
+export const MODULOS = ['resumen', 'cuentas', 'paginas', 'denuncias', 'registro', 'afiliados'] as const
 export type Modulo = (typeof MODULOS)[number]
 
 const TIEMPO_MAX_MS = 6000

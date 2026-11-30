@@ -102,15 +102,15 @@ function plantilla(titulo: string, cuerpo: string, cta?: { texto: string; url: s
 }
 
 export async function enviarEnlaceAcceso(para: string, url: string, esNuevo: boolean) {
-  const titulo = esNuevo ? 'Vamos a publicar tu enlace' : 'Entra en tu cuenta'
+  const titulo = esNuevo ? 'Confirma tu correo' : 'Entra en tu cuenta'
   const cuerpo = esNuevo
-    ? 'Pulsa el botón para confirmar tu correo y publicar tu página. El enlace caduca en 30 minutos.'
+    ? 'Pulsa el botón para confirmar tu correo y ver tu página. El enlace caduca en 30 minutos.'
     : 'Pulsa el botón para entrar. El enlace caduca en 30 minutos y solo se puede usar una vez.'
 
   return enviarCorreo({
     para,
     asunto: esNuevo ? 'Termina de crear tu enlace' : 'Tu acceso a TUENLACE',
-    html: plantilla(titulo, `<p style="margin:0">${cuerpo}</p>`, { texto: esNuevo ? 'Publicar mi enlace' : 'Entrar', url }),
+    html: plantilla(titulo, `<p style="margin:0">${cuerpo}</p>`, { texto: esNuevo ? 'Confirmar y ver mi página' : 'Entrar', url }),
     texto: `${titulo}\n\n${cuerpo}\n\n${url}\n\nSi no has sido tú, ignora este correo.`,
   })
 }

@@ -112,15 +112,19 @@ export const PLANES: Record<ClavePlan, Plan> = {
     clave: 'GRATIS',
     nombre: 'Sin plan',
     precioMensualCentimos: 0,
-    paraQuien: 'La prueba ha terminado y todavía no hay plan.',
+    paraQuien: 'Todavía sin plan: la página se puede preparar entera, pero no se publica.',
     incluye: [],
+    // Desde diciembre de 2026: sin plan se configura TODO (para que el que
+    // llega vea su página terminada antes de pagar) y lo único que no hay es
+    // publicarla. Es seguro porque la página pública, los formularios y las
+    // reservas miran planEfectivo() y con 'GRATIS' no se sirven.
     limites: {
       bloques: 200,
       paginas: 1,
       diasDeDatos: 30,
       quitarMarca: false,
       indexar: false,
-      ...SIN_EXTRAS,
+      ...CON_EXTRAS,
     },
     disponible: false,
   },
@@ -206,7 +210,12 @@ export const PLANES: Record<ClavePlan, Plan> = {
 }
 
 /** Días de prueba desde el alta. Sin tarjeta y con todo lo de Esencial. */
-export const DIAS_PRUEBA = 15
+/**
+ * Días de prueba al suscribirse. Desde diciembre de 2026 la prueba la da
+ * Stripe (con tarjeta, sin cobrar hasta que acaba) y solo una vez por cuenta.
+ * Al darse de alta ya no hay prueba: se configura gratis y se paga al publicar.
+ */
+export const DIAS_PRUEBA = 14
 
 /**
  * El plan con el que funciona una cuenta AHORA.
