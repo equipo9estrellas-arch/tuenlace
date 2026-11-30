@@ -12,7 +12,21 @@ import { irAPagar, irAlPortal } from './acciones'
  * para navegar, y por eso la acción solo devuelve objeto cuando algo va mal.
  */
 
-export function BotonPlan({ plan, nombre, verbo = 'Pasar a' }: { plan: string; nombre: string; verbo?: string }) {
+/** El campo de código de colaborador de la página del plan (si lo hay). */
+export const ID_CAMPO_CODIGO = 'codigo-colaborador'
+
+export function BotonPlan({
+  plan,
+  nombre,
+  verbo = 'Pasar a',
+  texto,
+}: {
+  plan: string
+  nombre: string
+  verbo?: string
+  /** Texto completo del botón; si falta, «{verbo} {nombre}». */
+  texto?: string
+}) {
   const [error, setError] = useState<string | null>(null)
   const [pendiente, iniciar] = useTransition()
 
@@ -24,13 +38,14 @@ export function BotonPlan({ plan, nombre, verbo = 'Pasar a' }: { plan: string; n
         onClick={() =>
           iniciar(async () => {
             setError(null)
-            const r = await irAPagar(plan)
+            const campo = document.getElementById(ID_CAMPO_CODIGO) as HTMLInputElement | null
+            const r = await irAPagar(plan, campo?.value ?? '')
             if (r?.error) setError(r.error)
           })
         }
         className="w-full rounded-[10px] bg-[var(--color-acento)] py-3 text-[15px] font-semibold text-white disabled:opacity-60"
       >
-        {pendiente ? 'Abriendo el pago…' : `${verbo} ${nombre}`}
+        {pendiente ? 'Abriendo el pago…' : texto ?? `${verbo} ${nombre}`}
       </button>
       {error && <p className="mt-2 text-[13.5px] text-[var(--color-alerta)]">{error}</p>}
     </div>

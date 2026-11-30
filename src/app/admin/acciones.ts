@@ -14,6 +14,7 @@ import {
   type Actor,
 } from '@/lib/admin'
 import * as ops from '@/lib/admin-ops'
+import * as colaboradores from '@/lib/afiliados-ops'
 import { NOMBRE_COOKIE_SESION, cerrarSesion, obtenerSesion, ponerCookieSesion } from '@/lib/session'
 import { env } from '@/lib/env'
 
@@ -160,4 +161,50 @@ export async function restaurarPagina(pageId: string) {
 export async function resolverDenuncia(reportId: string, fd: FormData) {
   const r = await ops.resolverDenuncia(await actor(), reportId, texto(fd, 'decision'), texto(fd, 'nota'))
   refrescarCuenta(r.ok ? r.datos?.orgId : null)
+}
+
+// ── Colaboradores ────────────────────────────────────────────────────────────
+
+function datosDe(fd: FormData) {
+  return {
+    codigo: texto(fd, 'codigo'),
+    nombre: texto(fd, 'nombre'),
+    email: texto(fd, 'email') || null,
+    telefono: texto(fd, 'telefono') || null,
+    tipo: texto(fd, 'tipo') === 'FIJO' ? ('FIJO' as const) : ('PORCENTAJE' as const),
+    cantidad: Number(texto(fd, 'cantidad').replace(',', '.')),
+    meses: Number(texto(fd, 'meses') || 0),
+    notas: texto(fd, 'notas') || null,
+  }
+}
+
+export async function crearColaborador(fd: FormData) {
+  const r = await colaboradores.nuevoColaborador(await actor(), datosDe(fd))
+  if (!r.ok) redirect(`/admin/afiliados?error=${encodeURIComponent(r.error)}`)
+  revalidatePath('/admin/afiliados')
+  redirect(`/admin/afiliados/${r.datos!.id}`)
+}
+
+export async function editarColaborador(id: string, fd: FormData) {
+  const r = await colaboradores.cambiarColaborador(await actor(), id, datosDe(fd))
+  revalidatePath('/admin/afiliados')
+  redirect(`/admin/afiliados/${id}${r.ok ? '?guardado=1' : `?error=${encodeURIComponent(r.error)}`}`)
+}
+
+export async function activarColaborador(id: string, activo: boolean) {
+  await colaboradores.activarColaborador(await actor(), id, activo)
+  revalidatePath('/admin/afiliados')
+  revalidatePath(`/admin/afiliados/${id}`)
+}
+
+export async function pagarColaborador(id: string) {
+  await colaboradores.pagarColaborador(await actor(), id)
+  revalidatePath('/admin/afiliados')
+  revalidatePath(`/admin/afiliados/${id}`)
+}
+
+export async function ligarCuentaColaborador(orgId: string, fd: FormData) {
+  await colaboradores.ligarCuentaAColaborador(await actor(), orgId, texto(fd, 'afiliadoId') || null)
+  revalidatePath('/admin/afiliados')
+  refrescarCuenta(orgId)
 }

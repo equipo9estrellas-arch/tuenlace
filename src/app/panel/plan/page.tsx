@@ -6,6 +6,7 @@ import { MIN_CLAVE, claveCorrecta, huellaDeClave, validarClave } from '@/lib/cla
 import { exigirSesion } from '@/lib/session'
 import { capacidades } from '@/lib/env'
 import {
+  DIAS_PRUEBA,
   ORDEN_PLANES,
   PLANES,
   limitesDe,
@@ -14,7 +15,7 @@ import {
   type Plan,
 } from '@/lib/planes'
 import { IconoAviso, IconoBien, IconoPendiente } from '@/iconos'
-import { BotonPlan, BotonPortal } from './Botones'
+import { BotonPlan, BotonPortal, ID_CAMPO_CODIGO } from './Botones'
 
 export const metadata: Metadata = { title: 'Tu plan', robots: { index: false, follow: false } }
 export const dynamic = 'force-dynamic'
@@ -109,13 +110,21 @@ export default async function PaginaPlan({
         </p>
         <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-3">
           <p className="text-[26px] font-bold tracking-[-0.02em]">
-            {sesion.enPrueba ? 'Prueba gratis' : sesion.sinPlan ? 'Sin plan' : actual.nombre}
+            {sesion.enPrueba
+              ? 'Prueba gratis'
+              : sesion.sinPlan
+                ? sesion.puedeProbar
+                  ? 'Sin publicar'
+                  : 'Sin plan'
+                : sesion.enPruebaStripe
+                  ? `${actual.nombre} · prueba gratis`
+                  : actual.nombre}
           </p>
           <p className="text-[16px] font-semibold">
             {sesion.enPrueba
               ? `Te quedan ${sesion.diasPrueba} ${sesion.diasPrueba === 1 ? 'día' : 'días'}`
               : sesion.sinPlan
-                ? 'Tu página no se ve'
+                ? 'Tu página no se ve todavía'
                 : `${precioEnEuros(actual.precioMensualCentimos)} + IGIC al mes`}
           </p>
         </div>
@@ -126,13 +135,26 @@ export default async function PaginaPlan({
             al terminar, pero no se borra nada: vuelve tal cual en cuanto lo actives.
           </p>
         )}
-        {sesion.sinPlan && (
+        {sesion.sinPlan && sesion.puedeProbar && (
           <p className="mt-1.5 text-[14px] text-[var(--color-tinta-60)]">
-            Tu prueba ha terminado. Tu página, tus bloques y tus contactos siguen guardados; en
+            Prepara tu página entera gratis, con todo. Para publicarla elige un plan: los primeros{' '}
+            {DIAS_PRUEBA} días son gratis. Te pedimos la tarjeta pero no se cobra nada hasta que
+            acaban, y puedes cancelar antes sin pagar.
+          </p>
+        )}
+        {sesion.sinPlan && !sesion.puedeProbar && (
+          <p className="mt-1.5 text-[14px] text-[var(--color-tinta-60)]">
+            Tu plan ha terminado. Tu página, tus bloques y tus contactos siguen guardados; en
             cuanto actives un plan, tu página vuelve a verse tal cual estaba.
           </p>
         )}
-        {org?.planHasta && contratado.precioMensualCentimos > 0 && (
+        {sesion.enPruebaStripe && org?.planHasta && (
+          <p className="mt-1.5 text-[14px] text-[var(--color-tinta-60)]">
+            Estás en los días gratis hasta el {FECHA.format(org.planHasta)}. Ese día se hace el primer
+            cobro; si cancelas antes, no se cobra nada.
+          </p>
+        )}
+        {org?.planHasta && contratado.precioMensualCentimos > 0 && !sesion.enPruebaStripe && (
           <p className="mt-1.5 text-[14px] text-[var(--color-tinta-60)]">
             Se renueva el {FECHA.format(org.planHasta)}.
           </p>
@@ -173,6 +195,24 @@ export default async function PaginaPlan({
 
       {/* Solo lo que puede contratar desde donde está. Bajar de plan se hace en
           el portal de Stripe, no aquí. */}
+      {/* Código de colaborador: solo en la primera suscripción y si no lo tiene ya. */}
+      {subidas.length > 0 && !tieneSuscripcion && !org?.afiliadoCodigo && (
+        <div className="mt-6 rounded-[14px] border border-[var(--color-borde)] bg-white p-4">
+          <label htmlFor={ID_CAMPO_CODIGO} className="text-[14px] font-semibold">
+            ¿Te ha recomendado TUENLACE alguien? <span className="font-normal text-[var(--color-tinta-40)]">(opcional)</span>
+          </label>
+          <input
+            id={ID_CAMPO_CODIGO}
+            name="codigo"
+            autoComplete="off"
+            autoCapitalize="characters"
+            placeholder="Código de colaborador"
+            maxLength={32}
+            className="mt-2 w-full rounded-[10px] border border-[var(--color-borde)] px-3.5 py-2.5 text-[15px] uppercase placeholder:normal-case sm:max-w-[320px]"
+          />
+        </div>
+      )}
+
       {subidas.length > 0 && (
         <div className={`mt-6 grid gap-4 ${subidas.length > 1 ? 'sm:grid-cols-2' : 'max-w-[440px]'}`}>
           {subidas.map((p) => (
@@ -180,6 +220,7 @@ export default async function PaginaPlan({
               key={p.clave}
               plan={p}
               verbo={sesion.enPrueba || sesion.sinPlan ? 'Activar' : 'Pasar a'}
+              texto={sesion.sinPlan && sesion.puedeProbar ? `Publicar con ${p.nombre}: ${DIAS_PRUEBA} días gratis` : undefined}
             />
           ))}
         </div>
@@ -260,7 +301,7 @@ const MENSAJES_CLAVE: Record<string, string> = {
   no: 'Desde una sesión de superadmin no se cambia la contraseña del cliente.',
 }
 
-function Tarjeta({ plan, verbo }: { plan: Plan; verbo: string }) {
+function Tarjeta({ plan, verbo, texto }: { plan: Plan; verbo: string; texto?: string }) {
   return (
     <section className="flex flex-col rounded-[14px] border border-[var(--color-borde)] bg-white p-5">
       <h2 className="text-[17px] font-bold">{plan.nombre}</h2>
@@ -283,7 +324,7 @@ function Tarjeta({ plan, verbo }: { plan: Plan; verbo: string }) {
         ))}
       </ul>
 
-      <BotonPlan plan={plan.clave} nombre={plan.nombre} verbo={verbo} />
+      <BotonPlan plan={plan.clave} nombre={plan.nombre} verbo={verbo} texto={texto} />
     </section>
   )
 }

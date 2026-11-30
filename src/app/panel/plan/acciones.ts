@@ -6,7 +6,8 @@ import { db, organizations, users } from '@/db'
 import { exigirSesion } from '@/lib/session'
 import { env } from '@/lib/env'
 import { cambiarPlanDeSuscripcion, crearSesionDeCompra, crearSesionDePortal, hayPrecioPara } from '@/lib/stripe'
-import { PLANES, type ClavePlan } from '@/lib/planes'
+import { DIAS_PRUEBA, PLANES, type ClavePlan } from '@/lib/planes'
+import { afiliadoPorCodigo, normalizarCodigo } from '@/lib/afiliados'
 
 /**
  * Llevar al cliente a pagar.
@@ -14,7 +15,7 @@ import { PLANES, type ClavePlan } from '@/lib/planes'
  * Esto NO sube el plan. Lo único que lo sube es el webhook, cuando Stripe
  * confirma el cobro con una firma válida.
  */
-export async function irAPagar(plan: string): Promise<{ error: string } | never> {
+export async function irAPagar(plan: string, codigoColaborador?: string): Promise<{ error: string } | never> {
   const sesion = await exigirSesion()
 
   const definicion = PLANES[plan as ClavePlan]
@@ -43,6 +44,15 @@ export async function irAPagar(plan: string): Promise<{ error: string } | never>
     redirect('/panel/plan?pago=cambio')
   }
 
+  // Código de colaborador: se comprueba ANTES de pagar, para que un error de
+  // tecleo se vea aquí y no se pierda la comisión.
+  let afiliado: string | undefined
+  if (codigoColaborador && normalizarCodigo(codigoColaborador)) {
+    const a = await afiliadoPorCodigo(codigoColaborador)
+    if (!a) return { error: 'Ese código de colaborador no existe. Revísalo o déjalo vacío.' }
+    afiliado = a.codigo
+  }
+
   const [usuario] = await db.select().from(users).where(eq(users.id, sesion.userId)).limit(1)
 
   const sesionPago = await crearSesionDeCompra({
@@ -51,6 +61,9 @@ export async function irAPagar(plan: string): Promise<{ error: string } | never>
     email: usuario?.email ?? '',
     customerId: org.stripeCustomerId,
     baseUrl: env.appUrl,
+    // La prueba de 14 días, solo a quien nunca ha tenido suscripción ni prueba.
+    diasPrueba: !org.pruebaUsadaEn && !org.pruebaHasta && !org.stripeCustomerId ? DIAS_PRUEBA : undefined,
+    afiliado,
   })
 
   if (!sesionPago.ok) return { error: sesionPago.error }

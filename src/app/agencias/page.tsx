@@ -24,7 +24,7 @@ export const viewport: Viewport = { themeColor: '#0b0a09' }
 export default function PaginaAgencias() {
   const aLaVenta = AGENCIA.disponible
   const cta = aLaVenta
-    ? { href: '/crear', texto: 'Probar 15 días gratis' }
+    ? { href: '/crear', texto: 'Empezar gratis' }
     : {
         href: `mailto:${CONTACTO.email}?subject=${encodeURIComponent('Acceso anticipado al plan Agencia de TUENLACE')}`,
         texto: 'Quiero acceso anticipado',
@@ -152,7 +152,7 @@ export default function PaginaAgencias() {
           </h2>
           <p className="mx-auto mt-8 max-w-[32rem] text-[16px] leading-[1.6] text-[var(--l-tenue)]" data-r>
             {aLaVenta
-              ? 'Pruébalo 15 días gratis con tu primera página y activa Agencia cuando sumes las de tus clientes.'
+              ? 'Monta tu primera página gratis y publícala con 14 días gratis. Activa Agencia cuando sumes las de tus clientes.'
               : 'Lo abrimos muy pronto.'}
           </p>
           <div className="mt-10 flex flex-wrap justify-center gap-3" data-r>

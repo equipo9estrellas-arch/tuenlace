@@ -22,7 +22,7 @@ import { comprobarSlug, crearEnlace, crearPaginaEnPanel } from './acciones'
 /**
  * EL ONBOARDING CONVERSACIONAL
  *
- * Objetivo: menos de 3 minutos desde que entra hasta tener página publicada.
+ * Objetivo: menos de 3 minutos desde que entra hasta tener su página montada.
  * Son ~7 pantallas: unos 20 segundos por pantalla. Solo se sostiene si cada
  * pantalla es un clic. En cuanto alguien meta un campo opcional "por si acaso",
  * se rompe.
@@ -642,7 +642,7 @@ function PasoEmail({
   return (
     <Pantalla
       titulo="Crea tu cuenta"
-      ayuda="Con este correo y esta contraseña entrarás a tu panel. Te mandamos un enlace para confirmar el correo y publicar tu página."
+      ayuda="Con este correo y esta contraseña entrarás a tu panel. Te mandamos un enlace para confirmar el correo."
     >
       <div className="flex flex-col gap-3">
         <input
@@ -670,7 +670,7 @@ function PasoEmail({
         />
       </div>
       <BotonPrincipal onClick={onEnviar} disabled={!valido || pendiente}>
-        {pendiente ? 'Montando tu página…' : 'Publicar mi enlace'}
+        {pendiente ? 'Montando tu página…' : 'Crear mi página'}
       </BotonPrincipal>
       <p className="mt-3 text-center text-[12.5px] leading-snug text-[var(--color-tinta-40)]">
         Al continuar aceptas las{' '}
@@ -699,7 +699,7 @@ function RevisaTuCorreo({ email, slug }: { email: string; slug: string }) {
       <p className="mt-3 text-[15.5px] leading-[1.55] text-[var(--color-tinta-60)]">
         Hemos enviado un enlace a <strong className="text-[var(--color-tinta)]">{email}</strong>.
         Púlsalo y tu página <strong className="text-[var(--color-tinta)]">tuenlace.es/{slug}</strong>{' '}
-        queda publicada.
+        queda creada. La repasas y la publicas desde tu panel.
       </p>
       <p className="mt-6 text-[13px] text-[var(--color-tinta-40)]">
         ¿No lo ves? Mira en spam. El enlace caduca en 30 minutos.

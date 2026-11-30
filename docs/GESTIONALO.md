@@ -58,6 +58,9 @@ Niveles que pide cada cosa:
 | Ver denuncias | `denuncias` | ver |
 | Resolver denuncia | `denuncias` | editar |
 | Ver registro | `registro` | ver |
+| Ver colaboradores y sus comisiones | `afiliados` | ver |
+| Crear, editar, activar/desactivar colaboradores; ligar una cuenta | `afiliados` | editar |
+| Marcar comisiones como pagadas | `afiliados` | admin |
 
 ## 3. La API
 
@@ -81,7 +84,9 @@ Las fechas llegan como texto ISO. Los importes, en céntimos (`699` = 6,99 €).
 | `/denuncias?ver=abiertas\|resueltas` | `id`, `motivo`, `detalle`, `estado`, `nota`, `creadoEn`, `revisadoEn`, `pageId`, `slug`, `estadoPagina`, `orgId` |
 | `/registro` | últimas 300 acciones: `ts`, `adminEmail`, `accion`, `objetivo`, `detalle` |
 
-Estados de cuenta: **De pago** (plan con suscripción en Stripe), **Cortesía** (plan puesto a mano, no cobra), **En prueba** (15 días desde el alta, con todo Esencial), **Sin plan** (prueba terminada: su página no se ve, pero no se borra nada).
+Estados de cuenta: **De pago** (plan con suscripción en Stripe, ya cobrando), **Cortesía** (plan puesto a mano, no cobra), **En prueba** (suscrito y en los 14 días gratis de Stripe; o, en cuentas antiguas, la prueba de 15 días desde el alta), **Sin plan** (todavía no ha publicado, o se dio de baja: su página no se ve, pero no se borra nada).
+
+Desde diciembre de 2026 no hay prueba al darse de alta: el cliente prepara su página gratis y, para publicarla, se suscribe. La primera suscripción lleva 14 días gratis en Stripe (con tarjeta, sin cobro hasta que acaban). `/catalogo` devuelve `diasPrueba: 14`.
 
 ### Acciones (POST, cuerpo JSON)
 
@@ -113,6 +118,29 @@ const r = await fetch(`https://tuenlace.es/api/gestionalo/usuarios/${userId}/ent
 if (r.ok) window.open(r.datos.url, '_blank', 'noopener')
 else avisar(r.error)
 ```
+
+### Colaboradores (módulo `afiliados`)
+
+Los colaboradores traen clientes con su código. El cliente lo escribe al suscribirse: en «Tu plan» de su panel (se valida antes de pagar) o en el campo «Código de colaborador» del payment link de Stripe (no se puede validar allí: si no existe, la cuenta queda con `afiliadoCodigo` y sin colaborador, para ligarla a mano). La comisión se apunta sola **por cada cuota pagada** (evento `invoice.paid`): los 14 días gratis no generan nada.
+
+| Método y ruta | Nivel | Qué hace |
+|---|---|---|
+| `GET afiliados` | ver | `{ afiliados: [...], totales: { pendienteCentimos, pagadoCentimos, clientes }, codigosSinColaborador: [...] }` |
+| `GET afiliados/:id` | ver | El colaborador con `cuentas` (los clientes que trajo) y `comisiones` (una por cuota pagada) |
+| `POST afiliados` | editar | Crea. Cuerpo: `{ codigo, nombre, email?, telefono?, tipo: 'PORCENTAJE'\|'FIJO', cantidad, meses, notas? }` |
+| `POST afiliados/:id/editar` | editar | Mismo cuerpo que crear |
+| `POST afiliados/:id/activar` | editar | `{ activo: true\|false }`. Desactivado: su código no se acepta y no genera comisiones nuevas |
+| `POST afiliados/:id/pagar` | admin | Marca como pagadas sus comisiones pendientes (todas, o `{ ids: [...] }`) → `{ marcadas, centimos }` |
+| `POST cuentas/:id/afiliado` | editar (módulo afiliados) | Liga a mano una cuenta: `{ afiliadoId }` o `{ afiliadoId: null }` |
+
+Campos de cada colaborador en las respuestas: `id, codigo, nombre, email, telefono, tipo, valor, meses, activo, notas, creadoEn, clientes, clientesPagando, pendienteCentimos, pagadoCentimos`.
+
+- `cantidad` (al crear/editar): con `PORCENTAJE` es el tanto por ciento (20 = 20 %); con `FIJO`, euros por cuota (2,5). Se guarda en `valor` × 100: `PORCENTAJE` en centésimas de punto (2000 = 20 %), `FIJO` en céntimos.
+- La base del porcentaje es lo cobrado **sin IGIC**.
+- `meses`: cuántos meses de cada cliente cobra comisión, contando desde que se suscribió. `0` = mientras siga pagando.
+- Todo importe va en céntimos.
+
+El módulo `afiliados` ya está dado de alta en `gp_app_modulos` (orden 6). Permisos: `Miembro` → `editar`, `Consulta` → `ver`. Pagar exige `admin` (rol `Administrador`).
 
 ## 4. Variables en TUENLACE (Railway)
 

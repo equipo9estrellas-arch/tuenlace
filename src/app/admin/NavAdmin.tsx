@@ -8,6 +8,7 @@ const SECCIONES = [
   { href: '/admin/cuentas', nombre: 'Cuentas' },
   { href: '/admin/paginas', nombre: 'Páginas' },
   { href: '/admin/denuncias', nombre: 'Denuncias' },
+  { href: '/admin/afiliados', nombre: 'Colaboradores' },
   { href: '/admin/registro', nombre: 'Registro' },
 ] as const
 

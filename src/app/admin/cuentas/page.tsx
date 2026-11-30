@@ -89,7 +89,9 @@ export default async function CuentasAdmin({
                 </td>
                 <td className="px-4 py-3 text-[13px] text-[var(--color-tinta-60)]">
                   {o.estado === 'PRUEBA'
-                    ? `${diasDePrueba(o.pruebaHasta)} días`
+                    ? o.plan !== 'GRATIS'
+                      ? `${planDe(o.plan).nombre} · 14 días gratis`
+                      : `${diasDePrueba(o.pruebaHasta)} días`
                     : o.estado === 'CADUCADA'
                       ? o.pruebaHasta
                         ? `Acabó el ${FECHA.format(o.pruebaHasta)}`

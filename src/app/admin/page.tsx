@@ -27,7 +27,7 @@ export default async function ResumenAdmin() {
           valor={NUM.format(c.prueba)}
           nota={c.pruebaAcaba3 > 0 ? `${c.pruebaAcaba3} terminan en 3 días` : undefined}
         />
-        <Cifra nombre="Sin plan" valor={NUM.format(c.caducadas)} nota="Prueba terminada, página oculta" />
+        <Cifra nombre="Sin plan" valor={NUM.format(c.caducadas)} nota="Sin publicar o dados de baja; página oculta" />
         <Cifra nombre="Cuentas" valor={NUM.format(c.total)} nota={`${c.altas30} altas en 30 días`} />
         <Cifra nombre="Cortesía" valor={NUM.format(c.cortesia)} nota="Plan puesto a mano, no cobra" />
         <Cifra

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { detalleCuenta } from '@/lib/admin-datos'
+import { listarAfiliados } from '@/lib/afiliados'
 import { esSuperadmin } from '@/lib/admin'
 import { env } from '@/lib/env'
 import { PLANES, diasDePrueba, planDe, precioEnEuros } from '@/lib/planes'
@@ -11,6 +12,7 @@ import {
   cerrarSesionesDe,
   entrarComo,
   fijarPrueba,
+  ligarCuentaColaborador,
   renombrarCuenta,
   restaurarPagina,
   suspenderPagina,
@@ -39,6 +41,8 @@ export default async function CuentaAdmin({
   const d = await detalleCuenta(id)
   if (!d) notFound()
   const { org, estado, miembros, paginas, historial } = d
+  const colaboradores = await listarAfiliados()
+  const colaborador = colaboradores.find((a) => a.id === org.afiliadoId)
   const principal = miembros[0]?.email ?? org.nombre
 
   return (
@@ -184,6 +188,42 @@ export default async function CuentaAdmin({
             ))}
           </ul>
         )}
+      </Caja>
+
+      <Caja titulo="Colaborador">
+        <p className="text-[14px]">
+          {colaborador ? (
+            <>
+              La trajo{' '}
+              <Link href={`/admin/afiliados/${colaborador.id}`} className="font-semibold text-[var(--color-azul)] no-underline">
+                {colaborador.nombre} ({colaborador.codigo})
+              </Link>
+              {org.afiliadoDesde ? ` el ${FECHA.format(org.afiliadoDesde)}` : ''}.
+            </>
+          ) : org.afiliadoCodigo ? (
+            <>
+              Escribió el código <span className="font-mono">{org.afiliadoCodigo}</span>, que no es de ningún colaborador.
+            </>
+          ) : (
+            'Sin colaborador.'
+          )}
+        </p>
+        <form action={ligarCuentaColaborador.bind(null, org.id)} className="mt-3 flex flex-wrap items-center gap-2">
+          <select name="afiliadoId" defaultValue={org.afiliadoId ?? ''} className={CAMPO}>
+            <option value="">Sin colaborador</option>
+            {colaboradores.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.codigo} · {a.nombre}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className={BOTON}>
+            Ligar
+          </button>
+        </form>
+        <p className="mt-1.5 text-[12.5px] text-[var(--color-tinta-40)]">
+          Las comisiones se apuntan desde la próxima cuota que pague; no se recalculan las anteriores.
+        </p>
       </Caja>
 
       <Caja titulo="Historial de superadmin">

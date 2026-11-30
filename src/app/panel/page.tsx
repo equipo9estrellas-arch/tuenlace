@@ -9,7 +9,7 @@ import { exigirSesion } from '@/lib/session'
 import { resumenComparado, variacion } from '@/lib/analitica'
 import { calcularRecomendaciones } from '@/lib/recomendaciones'
 import { env } from '@/lib/env'
-import { limitesDe, planDe, precioEnEuros, siguientePlan } from '@/lib/planes'
+import { DIAS_PRUEBA, limitesDe, planDe, precioEnEuros, siguientePlan } from '@/lib/planes'
 import {
   IconoAviso,
   IconoBien,
@@ -59,7 +59,9 @@ export default async function Panel({
   const nombrePlan = sesion.enPrueba
     ? `Prueba · ${sesion.diasPrueba} ${sesion.diasPrueba === 1 ? 'día' : 'días'}`
     : sesion.sinPlan
-      ? 'Sin plan'
+      ? sesion.puedeProbar
+        ? 'Sin publicar'
+        : 'Sin plan'
       : plan.nombre
 
   // El periodo lo pide la URL, pero lo decide el plan: pedir ?dias=365 con el
@@ -98,7 +100,30 @@ export default async function Panel({
 
   return (
     <div className="flex flex-col gap-5">
-      {nueva && (
+      {nueva && sesion.sinPlan && (
+        <div className="rounded-[14px] border-2 border-[var(--color-acento)] bg-white p-5">
+          <p className="text-[17px] font-bold">Tu página está lista</p>
+          <p className="mt-1.5 text-[15px] leading-[1.5] text-[var(--color-tinta-80)]">
+            Repásala en «Mi página» y déjala a tu gusto: puedes cambiarlo todo. Cuando la tengas,
+            publícala. Los primeros {DIAS_PRUEBA} días son gratis.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link
+              href="/panel/editor"
+              className="rounded-[10px] border border-[var(--color-borde)] px-4 py-2.5 text-[14.5px] font-semibold no-underline"
+            >
+              Repasar mi página
+            </Link>
+            <Link
+              href="/panel/plan"
+              className="rounded-[10px] bg-[var(--color-acento)] px-4 py-2.5 text-[14.5px] font-semibold text-white no-underline"
+            >
+              Publicar: {DIAS_PRUEBA} días gratis
+            </Link>
+          </div>
+        </div>
+      )}
+      {nueva && !sesion.sinPlan && (
         <div className="rounded-[14px] border-2 border-[var(--color-exito)] bg-[#F1FAF4] p-5">
           <p className="flex items-center gap-2 text-[17px] font-bold">
             <IconoPublicado tam={18} />
@@ -132,7 +157,9 @@ export default async function Panel({
                 : principal.estado !== 'PUBLICADA'
                   ? 'Borrador'
                   : sesion.sinPlan
-                    ? 'No se ve'
+                    ? sesion.puedeProbar
+                      ? 'Sin publicar'
+                      : 'No se ve'
                     : 'Publicada'}
             </span>
           </div>

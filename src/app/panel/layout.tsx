@@ -3,7 +3,7 @@ import { Marca } from '@/iconos'
 import { redirect } from 'next/navigation'
 import { cerrarSesion, obtenerSesion } from '@/lib/session'
 import { contarPorEtapa } from '@/lib/crm'
-import { limitesDe, planDe } from '@/lib/planes'
+import { DIAS_PRUEBA, limitesDe, planDe } from '@/lib/planes'
 import { esSuperadmin } from '@/lib/admin'
 import { volverAMiCuenta } from '@/app/admin/acciones'
 import { NavPanel } from './NavPanel'
@@ -67,7 +67,7 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
             <p className="truncate text-[12.5px] text-[var(--color-tinta-40)]">{sesion.email}</p>
             <div className="flex items-center justify-between">
               <span className="rounded-full border border-[var(--color-borde)] px-2.5 py-0.5 text-[11.5px] font-bold uppercase tracking-wide text-[var(--color-tinta-60)]">
-                {sesion.enPrueba ? 'Prueba' : sesion.sinPlan ? 'Sin plan' : planDe(sesion.plan).nombre}
+                {sesion.enPrueba || sesion.enPruebaStripe ? 'Prueba' : sesion.sinPlan ? (sesion.puedeProbar ? 'Sin publicar' : 'Sin plan') : planDe(sesion.plan).nombre}
               </span>
               <form action={salir}>
                 <button
@@ -118,10 +118,26 @@ export default async function LayoutPanel({ children }: { children: React.ReactN
             </Link>
           </div>
         )}
-        {sesion.sinPlan && (
+        {sesion.sinPlan && sesion.puedeProbar && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-2 border-[var(--color-acento)] bg-white px-4 py-3">
+            <p className="text-[14.5px]">
+              <strong>Tu página todavía no está publicada.</strong>{' '}
+              <span className="text-[var(--color-tinta-60)]">
+                Déjala a tu gusto y publícala cuando quieras: los primeros {DIAS_PRUEBA} días son gratis.
+              </span>
+            </p>
+            <Link
+              href="/panel/plan"
+              className="rounded-[10px] bg-[var(--color-acento)] px-4 py-2 text-[14px] font-semibold text-white no-underline"
+            >
+              Publicar mi página
+            </Link>
+          </div>
+        )}
+        {sesion.sinPlan && !sesion.puedeProbar && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-2 border-[var(--color-alerta)] bg-[#FDF3F2] px-4 py-3">
             <p className="text-[14.5px]">
-              <strong>Tu página no se ve.</strong> La prueba ha terminado; tu página y tus contactos
+              <strong>Tu página no se ve.</strong> Tu plan ha terminado; tu página y tus contactos
               siguen guardados y vuelven en cuanto actives un plan.
             </p>
             <Link
