@@ -20,7 +20,7 @@ export default function Home() {
     <Lujo otroPublico={{ href: '/agencias', texto: 'Para agencias' }}>
       {/* 1 · Hero */}
       <section className="l-envoltura relative pb-[var(--l-seccion)] pt-10 lg:pt-16">
-        <Hero nota="15 días gratis con todo incluido. Sin tarjeta y sin instalar nada." />
+        <Hero nota="Créala gratis. Al publicarla, los primeros 14 días también son gratis." />
       </section>
 
       {/* 2 · El problema, a sangre completa */}
@@ -162,7 +162,7 @@ export default function Home() {
                 <Palabras texto="Claros, en euros y sin permanencia." cursiva={['euros']} />
               </h2>
               <p className="mt-6 max-w-[26rem] text-[16px] leading-[1.6] text-[var(--l-tenue)]" data-r>
-                Pruébalo 15 días gratis, sin tarjeta. Después, precio mensual más IGIC, con factura
+                Créala gratis y, al publicarla, tienes 14 días gratis. Después, precio mensual más IGIC, con factura
                 española. Cancelas en un clic.
               </p>
             </div>
@@ -195,7 +195,7 @@ export default function Home() {
                       href={plan.clave === 'AGENCIA' ? '/agencias' : '/crear'}
                       className={`l-boton ${plan.clave === 'ESENCIAL' ? 'l-boton-principal' : 'l-boton-secundario'}`}
                     >
-                      {plan.clave === 'AGENCIA' ? 'Ver el plan Agencia' : 'Probar 15 días gratis'}
+                      {plan.clave === 'AGENCIA' ? 'Ver el plan Agencia' : 'Crear mi página gratis'}
                     </Link>
                   </div>
                 </div>
@@ -214,14 +214,14 @@ export default function Home() {
           </h2>
           <div className="mt-12 flex flex-wrap justify-center gap-3" data-r>
             <Link href="/crear" className="l-boton l-boton-principal">
-              Pruébalo 15 días gratis <span aria-hidden>→</span>
+              Crear mi página gratis <span aria-hidden>→</span>
             </Link>
             <Link href="/agencias" className="l-boton l-boton-secundario">
               Llevo varios negocios
             </Link>
           </div>
           <p className="mt-5 text-[13px] text-[var(--l-tenue)]" data-r>
-            Desde {precioEnEuros(PLANES.ESENCIAL.precioMensualCentimos)} + IGIC al mes después de la prueba.
+            Desde {precioEnEuros(PLANES.ESENCIAL.precioMensualCentimos)} + IGIC al mes, después de los 14 días gratis.
           </p>
         </div>
       </section>
