@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
-import { eq } from 'drizzle-orm'
+import { eq, or } from 'drizzle-orm'
 import { db, organizations } from '@/db'
 import { env } from '@/lib/env'
-import { cambioDePlan, firmaValida, pagoPorEnlace, type EventoStripe } from '@/lib/stripe'
+import { cambioDePlan, facturaPagada, firmaValida, pagoPorEnlace, type EventoStripe } from '@/lib/stripe'
+import { asignarAfiliado, registrarComision } from '@/lib/afiliados'
 import { activarPagoPorEnlace } from '@/lib/pago-por-enlace'
 
 export const runtime = 'nodejs'
@@ -50,7 +51,28 @@ export async function POST(peticion: Request) {
       // 500 solo si merece la pena que Stripe lo reintente (pasarela caída).
       return NextResponse.json({ ok: false, error: r.motivo }, { status: r.reintentar ? 500 : 200 })
     }
+    if (porEnlace.codigoAfiliado) await asignarAfiliado(r.orgId, porEnlace.codigoAfiliado)
     console.log('[stripe] pago por enlace →', r.orgId, r.plan, r.cuentaNueva ? '(cuenta nueva)' : '', r.repetido ? '(repetido)' : '')
+    return NextResponse.json({ ok: true })
+  }
+
+  // Factura cobrada: la comisión del colaborador, si la cuenta tiene uno.
+  const factura = facturaPagada(evento)
+  if (factura) {
+    const condiciones = [
+      factura.orgId ? eq(organizations.id, factura.orgId) : undefined,
+      factura.subscriptionId ? eq(organizations.stripeSubscriptionId, factura.subscriptionId) : undefined,
+      factura.customerId ? eq(organizations.stripeCustomerId, factura.customerId) : undefined,
+    ].filter(Boolean)
+    if (!condiciones.length || !factura.id) return NextResponse.json({ ok: true, ignorado: 'factura sin cuenta' })
+    const [cuenta] = await db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(or(...(condiciones as NonNullable<(typeof condiciones)[number]>[])))
+      .limit(1)
+    if (!cuenta) return NextResponse.json({ ok: true, ignorado: 'factura de una cuenta que no es de TUENLACE' })
+    const r = await registrarComision(cuenta.id, { id: factura.id, baseCentimos: factura.baseCentimos })
+    console.log('[stripe] factura', factura.id, '→', cuenta.id, r.apuntada ? `comisión ${r.comisionCentimos}` : r.motivo)
     return NextResponse.json({ ok: true })
   }
 
@@ -93,9 +115,14 @@ export async function POST(peticion: Request) {
       stripeSubscriptionId: cambio.subscriptionId,
       planHasta: cambio.hasta,
       planAnual: false,
+      suscripcionEstado: cambio.estado,
+      // La primera suscripción gasta la prueba, aunque luego se dé de baja.
+      pruebaUsadaEn: org.pruebaUsadaEn ?? (cambio.plan !== 'GRATIS' ? new Date() : null),
       actualizadoEn: new Date(),
     })
     .where(eq(organizations.id, org.id))
+
+  if (cambio.afiliado && cambio.plan !== 'GRATIS') await asignarAfiliado(org.id, cambio.afiliado)
 
   console.log('[stripe]', evento.type, '→', cambio.orgId, cambio.plan)
   return NextResponse.json({ ok: true })
