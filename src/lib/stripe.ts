@@ -1,7 +1,7 @@
 import 'server-only'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { env } from './env'
-import type { ClavePlan } from './planes'
+import { sinIgic, type ClavePlan } from './planes'
 
 /**
  * Stripe, sin SDK.
@@ -130,9 +130,7 @@ export async function crearSesionDeCompra(opciones: {
     },
     metadata: { orgId: opciones.orgId, plan: opciones.plan, ...(opciones.afiliado ? { afiliado: opciones.afiliado } : {}) },
     allow_promotion_codes: 'true',
-    // Impuesto según la dirección del cliente (IGIC en Canarias). Requiere
-    // tener dadas de alta las registraciones fiscales en Stripe Tax.
-    automatic_tax: { enabled: 'true' },
+    // Sin impuesto automático: los precios llevan el IGIC (7 %) incluido.
     tax_id_collection: { enabled: 'true' },
     billing_address_collection: 'required',
   })
@@ -411,8 +409,14 @@ export function facturaPagada(evento: EventoStripe):
   }
   const subscriptionId = detalles.subscription ?? (typeof f.subscription === 'string' ? f.subscription : null)
   const metadatos = detalles.metadata ?? ((f.subscription_details as { metadata?: Record<string, string> } | undefined)?.metadata ?? {})
+  // Si Stripe calculó el impuesto aparte, la base es lo cobrado sin él. Si no
+  // (lo normal: los precios llevan el IGIC incluido), se le quita el IGIC.
+  const impuesto = Number(f.tax ?? 0)
   const sinImpuesto = Number(f.total_excluding_tax)
-  const base = Number.isFinite(sinImpuesto) ? sinImpuesto : Number(f.amount_paid ?? 0) - Number(f.tax ?? 0)
+  const base =
+    impuesto > 0
+      ? Number.isFinite(sinImpuesto) ? sinImpuesto : Number(f.amount_paid ?? 0) - impuesto
+      : sinIgic(Number.isFinite(sinImpuesto) ? sinImpuesto : Number(f.amount_paid ?? 0))
   return {
     id: String(f.id ?? ''),
     subscriptionId,

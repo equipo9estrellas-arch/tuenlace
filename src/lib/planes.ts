@@ -85,7 +85,7 @@ export type Plan = {
   clave: ClavePlan
   nombre: string
   /**
-   * Céntimos al mes, SIN IGIC: el impuesto (7 % en Canarias) se suma al cobrar. En céntimos a propósito: los euros en coma
+   * Céntimos al mes, CON el IGIC (7 %) incluido: es lo que paga el cliente. En céntimos a propósito: los euros en coma
    * flotante acaban facturando 6,989999999 € y nadie sabe por qué.
    */
   precioMensualCentimos: number
@@ -216,6 +216,14 @@ export const PLANES: Record<ClavePlan, Plan> = {
  * Al darse de alta ya no hay prueba: se configura gratis y se paga al publicar.
  */
 export const DIAS_PRUEBA = 14
+
+/** IGIC de Canarias, en %. Los precios lo llevan incluido. */
+export const IGIC = 7
+
+/** Céntimos con el IGIC incluido → céntimos sin él (base de las comisiones). */
+export function sinIgic(centimos: number): number {
+  return Math.round((centimos * 100) / (100 + IGIC))
+}
 
 /**
  * El plan con el que funciona una cuenta AHORA.
