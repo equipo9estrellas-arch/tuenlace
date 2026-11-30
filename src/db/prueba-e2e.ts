@@ -72,6 +72,19 @@ import { CLAVES_ICONO } from '@/iconos/botones'
 import { detectarOrigen, esBot, redDeLaApp } from '@/lib/analitica'
 import { archivoIcs, diasReservables, enlaceGoogleCalendar, huecosDelDia, instanteLocal } from '@/bloques/reservas'
 import { contextoReserva, reservar } from '@/lib/reservas'
+import {
+  asignarAfiliado,
+  calcularComision,
+  crearAfiliado,
+  dentroDelPlazo,
+  editarAfiliado,
+  listarAfiliados,
+  marcarPagadas,
+  normalizarCodigo,
+  registrarComision,
+} from '@/lib/afiliados'
+import { facturaPagada } from '@/lib/stripe'
+import { afiliados as tablaAfiliados, comisiones as tablaComisiones } from './index'
 import { citas as tablaCitas, conversions as tablaConversiones, leads as tablaLeads } from './index'
 import type { ConfigReserva } from '@/bloques/tipos'
 import { diaLocal } from '@/lib/crypto'
@@ -518,14 +531,12 @@ async function main() {
   comprobar('NO es indexable al nacer', enBase?.ajustes.indexable === false)
   comprobar('muestra la marca', enBase?.ajustes.mostrarMarca === true)
   const [orgNueva] = await db.select().from(organizations).where(eq(organizations.id, orgId)).limit(1)
-  const diasDeLaPrueba = orgNueva?.pruebaHasta
-    ? Math.round((orgNueva.pruebaHasta.getTime() - Date.now()) / 86_400_000)
-    : -1
-  comprobar('la cuenta nueva empieza con 15 días de prueba', diasDeLaPrueba === DIAS_PRUEBA, String(diasDeLaPrueba))
+  comprobar('la cuenta nueva ya no trae prueba al darse de alta', orgNueva?.pruebaHasta === null)
   comprobar(
-    'y durante la prueba funciona como Esencial',
-    planEfectivo(orgNueva!.plan, orgNueva!.pruebaHasta) === 'ESENCIAL',
+    'y sin pagar no publica: su plan efectivo es «sin plan»',
+    planEfectivo(orgNueva!.plan, orgNueva!.pruebaHasta) === 'GRATIS',
   )
+  comprobar('la prueba de Stripe al publicar es de 14 días', DIAS_PRUEBA === 14)
 
   const bloquesEnBase = await db.select().from(blocks).where(eq(blocks.pageId, enBase.id))
   comprobar('los bloques se guardan', bloquesEnBase.length === publicada.bloques)
@@ -1030,8 +1041,8 @@ async function main() {
   console.log('\n━━━ 11. Planes, puertas y cobro ━━━')
 
   comprobar(
-    'sin plan no hay pipeline; con Esencial sí',
-    limitesDe('GRATIS').pipeline === false && limitesDe('ESENCIAL').pipeline === true,
+    'sin plan se puede configurar todo (pipeline incluido) antes de pagar',
+    limitesDe('GRATIS').pipeline === true && limitesDe('GRATIS').seguimiento === true && limitesDe('ESENCIAL').pipeline === true,
   )
   comprobar(
     'el sello «Creado con TUENLACE» no se quita en ningún plan',
@@ -1042,8 +1053,8 @@ async function main() {
     limitesDe('GRATIS').indexar === false,
   )
   comprobar(
-    'un plan desconocido cae en «sin plan» y no regala nada',
-    limitesDe('PLAN_INVENTADO').pipeline === false &&
+    'un plan desconocido cae en «sin plan»: no publica',
+    planEfectivo('PLAN_INVENTADO', null) === 'GRATIS' &&
       limitesDe('').bloques === limitesDe('GRATIS').bloques,
   )
   comprobar(
@@ -1358,8 +1369,8 @@ async function main() {
   const conProgramaYAnimacion = { texto: 'Oferta', url: 'https://x.es', animacion: 'pulso', programa: { hasta: '2030-01-01T00:00:00.000Z' } }
   const recortado = aplicarPlanABloque(conProgramaYAnimacion, limitesDe('GRATIS'))
   comprobar(
-    'en el gratuito no se guarda ni animación ni programación',
-    !('animacion' in recortado) && !('programa' in recortado) &&
+    'sin plan se guardan la animación y la programación (las verá al publicar)',
+    'animacion' in recortado && 'programa' in recortado &&
       'animacion' in aplicarPlanABloque(conProgramaYAnimacion, limitesDe('ESENCIAL')),
   )
   comprobar(
@@ -1379,8 +1390,8 @@ async function main() {
 
   const base = { mostrarMarca: true, indexable: false }
   comprobar(
-    'el píxel y Analytics se rechazan en el gratuito y se validan en Esencial',
-    !validarAjustes({ ...base, pixelMeta: '123456789012345' }, 'GRATIS').ok &&
+    'el píxel y Analytics se pueden dejar puestos antes de pagar y se validan',
+    validarAjustes({ ...base, pixelMeta: '123456789012345' }, 'GRATIS').ok &&
       validarAjustes({ ...base, pixelMeta: '123456789012345', ga4: 'g-ab12cd34' }, 'ESENCIAL').ok &&
       !validarAjustes({ ...base, pixelMeta: 'abc' }, 'ESENCIAL').ok &&
       !validarAjustes({ ...base, ga4: 'UA-1234' }, 'ESENCIAL').ok,
@@ -1401,9 +1412,10 @@ async function main() {
   const temaPro = normalizarTemaTest({ fondo: 'video', fondoVideoUrl: 'https://imagenes.tuenlace.es/v.mp4', entrada: 'escalonado', efectoHover: 'crecer' })
   const recortadoTema = aplicarPlanATemaTest(temaPro, limitesDe('GRATIS').disenoAvanzado)
   comprobar(
-    'en el gratuito no hay vídeo de fondo ni efectos; en Esencial sí',
-    recortadoTema.fondo === 'sutil' && recortadoTema.entrada === 'ninguna' && recortadoTema.efectoHover === 'elevar' &&
-      aplicarPlanATemaTest(temaPro, limitesDe('ESENCIAL').disenoAvanzado).fondo === 'video',
+    'sin plan se diseña con todo (vídeo de fondo y efectos) antes de pagar',
+    recortadoTema.fondo === 'video' &&
+      aplicarPlanATemaTest(temaPro, limitesDe('ESENCIAL').disenoAvanzado).fondo === 'video' &&
+      aplicarPlanATemaTest(temaPro, false).fondo === 'sutil',
   )
   comprobar(
     'el contraste se mide como la WCAG',
@@ -1416,10 +1428,10 @@ async function main() {
   )
 
   comprobar(
-    'tras una baja, el píxel y el SEO propio dejan de aplicarse',
+    'tras una baja no se pierde lo configurado: vuelve al reactivar',
     (() => {
       const a = aplicarPlanAAjustes({ ...base, pixelMeta: '123456789012345', seoTitulo: 'Hola' }, 'GRATIS')
-      return a.pixelMeta === '' && a.seoTitulo === ''
+      return a.pixelMeta === '123456789012345' && a.seoTitulo === 'Hola'
     })(),
   )
 
@@ -1633,6 +1645,66 @@ async function main() {
     comprobar('una cita cancelada libera la hora', trasCancelar.ok)
 
     await db.delete(organizations).where(eq(organizations.id, orgR.id))
+  }
+
+  // ── 16 · Colaboradores (afiliados) ──────────────────────────────────────
+  console.log('\n━━━ 16. Colaboradores ━━━')
+  {
+    comprobar('el código se normaliza: mayúsculas, sin tildes ni espacios', normalizarCodigo(' ána 20 ') === 'ANA20')
+    comprobar('20 % de 6,99 € son 1,40 €', calcularComision('PORCENTAJE', 2000, 699) === 140)
+    comprobar('un fijo de 2,50 € por cuota', calcularComision('FIJO', 250, 1499) === 250)
+    comprobar('una cuota de 0 € (los días gratis) no genera nada', calcularComision('PORCENTAJE', 2000, 0) === 0 && calcularComision('FIJO', 250, 0) === 0)
+    const hace13 = new Date(); hace13.setMonth(hace13.getMonth() - 13)
+    comprobar('con 12 meses, el mes 13 ya no cuenta; con 0, siempre', !dentroDelPlazo(hace13, 12) && dentroDelPlazo(hace13, 0))
+
+    const codigo = `PRB${sufijo}`.toUpperCase()
+    const a = await crearAfiliado({ codigo, nombre: 'Colaborador prueba', tipo: 'PORCENTAJE', cantidad: 20, meses: 12 })
+    comprobar('se da de alta un colaborador', a.ok)
+    const repetido = await crearAfiliado({ codigo: codigo.toLowerCase(), nombre: 'Otro', tipo: 'FIJO', cantidad: 5, meses: 0 })
+    comprobar('no puede haber dos con el mismo código', !repetido.ok)
+    const malo = await crearAfiliado({ codigo: 'X', nombre: '', tipo: 'PORCENTAJE', cantidad: 150, meses: 0 })
+    comprobar('se rechaza un código corto o un porcentaje de más de 100', !malo.ok)
+    const afiliadoId = a.ok ? a.datos.id : ''
+
+    const [orgA] = await db.insert(organizations).values({ nombre: 'Cliente de colaborador', plan: 'ESENCIAL', stripeSubscriptionId: `sub_af_${sufijo}` }).returning({ id: organizations.id })
+    const asig = await asignarAfiliado(orgA.id, ` ${codigo.toLowerCase()} `)
+    comprobar('el código del cliente lo liga al colaborador', asig.asignado === true)
+    const otraVez = await asignarAfiliado(orgA.id, 'OTROCODIGO')
+    comprobar('la primera atribución manda: un segundo código no la pisa', otraVez.asignado === false)
+
+    const evento = {
+      id: 'evt', type: 'invoice.paid',
+      data: { object: { id: `in_${sufijo}`, customer: 'cus_x', total_excluding_tax: 699, amount_paid: 748, tax: 49, parent: { subscription_details: { subscription: `sub_af_${sufijo}`, metadata: { orgId: orgA.id } } } } },
+    }
+    const sesionLink = { id: 'evt', type: 'checkout.session.completed', data: { object: { mode: 'subscription', subscription: 'sub_l', customer: 'cus_l', customer_details: { email: 'x@prueba.test' }, metadata: {}, custom_fields: [{ key: 'cdigodecolaborador', label: { custom: 'Código de colaborador', type: 'custom' }, text: { value: ' laura20 ' } }] } } }
+    comprobar('se lee el código del campo del payment link aunque Stripe cambie la clave', pagoPorEnlace(sesionLink)?.codigoAfiliado === ' laura20 ')
+    const f = facturaPagada(evento)
+    comprobar('de una factura pagada se lee la cuenta y la cuota sin IGIC', f?.orgId === orgA.id && f?.baseCentimos === 699 && f?.subscriptionId === `sub_af_${sufijo}`)
+    const r1 = await registrarComision(orgA.id, { id: f!.id, baseCentimos: f!.baseCentimos })
+    comprobar('cada cuota pagada apunta la comisión', r1.apuntada && r1.comisionCentimos === 140)
+    const r2 = await registrarComision(orgA.id, { id: f!.id, baseCentimos: f!.baseCentimos })
+    comprobar('el mismo webhook dos veces no la duplica', !r2.apuntada)
+    const r0 = await registrarComision(orgA.id, { id: `in_prueba_${sufijo}`, baseCentimos: 0 })
+    comprobar('la factura de 0 € de los días gratis no genera comisión', !r0.apuntada)
+
+    const resumen = (await listarAfiliados()).find((x) => x.id === afiliadoId)
+    comprobar('le debemos lo apuntado y se ve su cliente', resumen?.pendienteCentimos === 140 && resumen?.clientes === 1)
+    const pago = await marcarPagadas(afiliadoId)
+    const tras = (await listarAfiliados()).find((x) => x.id === afiliadoId)
+    comprobar('al pagarle, pasa de pendiente a pagado', pago.marcadas === 1 && tras?.pendienteCentimos === 0 && tras?.pagadoCentimos === 140)
+
+    await editarAfiliado(afiliadoId, { codigo, nombre: 'Colaborador prueba', tipo: 'PORCENTAJE', cantidad: 20, meses: 12, activo: false })
+    const r3 = await registrarComision(orgA.id, { id: `in2_${sufijo}`, baseCentimos: 699 })
+    comprobar('desactivado, sus clientes ya no generan comisión', !r3.apuntada)
+
+    const [orgB] = await db.insert(organizations).values({ nombre: 'Código mal escrito' }).returning({ id: organizations.id })
+    await asignarAfiliado(orgB.id, 'NOEXISTE123')
+    const [b] = await db.select().from(organizations).where(eq(organizations.id, orgB.id))
+    comprobar('un código que no existe se guarda para revisarlo a mano', b.afiliadoCodigo === 'NOEXISTE123' && b.afiliadoId === null)
+
+    await db.delete(organizations).where(inArray(organizations.id, [orgA.id, orgB.id]))
+    await db.delete(tablaComisiones).where(eq(tablaComisiones.afiliadoId, afiliadoId))
+    await db.delete(tablaAfiliados).where(eq(tablaAfiliados.id, afiliadoId))
   }
 
   console.log(

@@ -124,11 +124,26 @@ export const organizations = pgTable(
     planHasta: timestamp('plan_hasta', { withTimezone: true }),
     planAnual: boolean('plan_anual').notNull().default(false),
     /**
-     * Fin de la prueba gratuita (15 días desde el alta). No hay plan gratis:
+     * Fin de la prueba gratuita (15 días desde el alta, solo en las cuentas de
+     * antes de diciembre de 2026; las nuevas la tienen en Stripe). No hay plan gratis:
      * mientras no paga, la cuenta funciona como Esencial hasta esta fecha y
      * después su página deja de verse. Ver planEfectivo() en lib/planes.ts.
      */
     pruebaHasta: timestamp('prueba_hasta', { withTimezone: true }),
+    /**
+     * Desde diciembre de 2026 la prueba es de Stripe (14 días al suscribirse,
+     * con tarjeta). Se apunta cuándo empezó la primera suscripción para no
+     * regalar una segunda prueba al que se da de baja y vuelve.
+     */
+    pruebaUsadaEn: timestamp('prueba_usada_en', { withTimezone: true }),
+    /** Estado de la suscripción en Stripe: trialing, active, past_due… */
+    suscripcionEstado: text('suscripcion_estado'),
+
+    /** El colaborador que trajo esta cuenta (código al suscribirse). */
+    afiliadoId: varchar('afiliado_id', { length: 24 }),
+    /** El código tal cual lo escribió, aunque no exista: se revisa a mano. */
+    afiliadoCodigo: text('afiliado_codigo'),
+    afiliadoDesde: timestamp('afiliado_desde', { withTimezone: true }),
 
     /** Solo plan AGENCIA: { logoUrl, colorAcento, nombreComercial } */
     marcaBlanca: jsonb('marca_blanca').$type<MarcaBlanca | null>(),
@@ -462,6 +477,64 @@ export const leads = pgTable(
   (t) => [
     index('leads_page_ts_idx').on(t.pageId, t.ts),
     index('leads_page_etapa_idx').on(t.pageId, t.etapa),
+  ],
+)
+
+/**
+ * Colaboradores que traen clientes con su código. Se gestionan desde
+ * Gestiona-lo (y desde /admin). La comisión es por cada factura PAGADA del
+ * cliente que trajeron: un porcentaje de lo cobrado sin IGIC, o un importe
+ * fijo, durante `meses` meses (0 = mientras siga pagando).
+ */
+export const afiliados = pgTable(
+  'afiliados',
+  {
+    id: varchar('id', { length: 24 }).primaryKey().$defaultFn(createId),
+    /** En mayúsculas, sin espacios. Es lo que el cliente escribe. */
+    codigo: text('codigo').notNull(),
+    nombre: text('nombre').notNull(),
+    email: text('email'),
+    telefono: text('telefono'),
+    /** PORCENTAJE o FIJO */
+    tipo: text('tipo').notNull().default('PORCENTAJE'),
+    /** PORCENTAJE: centésimas de punto (2000 = 20 %). FIJO: céntimos por factura. */
+    valor: integer('valor').notNull(),
+    /** Meses que cobra comisión de cada cliente. 0 = siempre. */
+    meses: integer('meses').notNull().default(0),
+    activo: boolean('activo').notNull().default(true),
+    notas: text('notas'),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('afiliados_codigo_idx').on(t.codigo)],
+)
+
+/**
+ * Lo que debemos a cada colaborador: una fila por factura pagada. El índice
+ * único por factura hace que un webhook repetido no duplique la comisión.
+ */
+export const comisiones = pgTable(
+  'comisiones',
+  {
+    id: varchar('id', { length: 24 }).primaryKey().$defaultFn(createId),
+    afiliadoId: varchar('afiliado_id', { length: 24 })
+      .notNull()
+      .references(() => afiliados.id, { onDelete: 'cascade' }),
+    orgId: varchar('org_id', { length: 24 }).references(() => organizations.id, { onDelete: 'set null' }),
+    /** Nombre de la cuenta al generarse: sobrevive si la cuenta se borra. */
+    cuenta: text('cuenta').notNull(),
+    facturaId: text('factura_id').notNull(),
+    /** Lo cobrado sin IGIC, en céntimos. */
+    baseCentimos: integer('base_centimos').notNull(),
+    comisionCentimos: integer('comision_centimos').notNull(),
+    /** PENDIENTE o PAGADA */
+    estado: text('estado').notNull().default('PENDIENTE'),
+    pagadaEn: timestamp('pagada_en', { withTimezone: true }),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('comisiones_factura_idx').on(t.facturaId),
+    index('comisiones_afiliado_idx').on(t.afiliadoId, t.estado),
   ],
 )
 
