@@ -11,7 +11,7 @@ const POR_CLIENTE = precioEnEuros(Math.ceil(AGENCIA.precioMensualCentimos / AGEN
 
 export const metadata: Metadata = {
   title: 'Para agencias',
-  description: `Monta la página de hasta ${AGENCIA.limites.paginas} clientes desde un solo panel y cóbrasela al precio que tú decidas. ${PRECIO} + IGIC al mes.`,
+  description: `Monta la página de hasta ${AGENCIA.limites.paginas} clientes desde un solo panel y cóbrasela al precio que tú decidas. ${PRECIO} al mes, IGIC incluido.`,
 }
 
 export const viewport: Viewport = { themeColor: '#0b0a09' }
@@ -51,7 +51,7 @@ export default function PaginaAgencias() {
               {cta.texto} <span aria-hidden>→</span>
             </a>
             <p className="mt-3 text-[13px] text-[var(--l-tenue)]">
-              {PRECIO} + IGIC al mes. Con factura española.
+              {PRECIO} al mes, IGIC incluido. Con factura española.
             </p>
           </div>
         </div>
@@ -99,7 +99,7 @@ export default function PaginaAgencias() {
             <p className="mt-6">
               <span className="l-display block text-[3.8rem] leading-none">{PRECIO}</span>
               <span className="mt-3 block text-[14px] text-[var(--l-tenue)]">
-                + IGIC al mes por hasta {AGENCIA.limites.paginas} clientes. Menos de {POR_CLIENTE} por
+                al mes, IGIC incluido, por hasta {AGENCIA.limites.paginas} clientes. Menos de {POR_CLIENTE} por
                 cliente.
               </span>
             </p>
