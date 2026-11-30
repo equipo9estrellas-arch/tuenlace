@@ -1680,6 +1680,8 @@ async function main() {
     comprobar('se lee el código del campo del payment link aunque Stripe cambie la clave', pagoPorEnlace(sesionLink)?.codigoAfiliado === ' laura20 ')
     const f = facturaPagada(evento)
     comprobar('de una factura pagada se lee la cuenta y la cuota sin IGIC', f?.orgId === orgA.id && f?.baseCentimos === 699 && f?.subscriptionId === `sub_af_${sufijo}`)
+    const conIgicDentro = facturaPagada({ id: 'evt', type: 'invoice.paid', data: { object: { id: 'in_x', total_excluding_tax: 699, amount_paid: 699, tax: 0 } } } as typeof evento)
+    comprobar('con el IGIC incluido en el precio, la comisión va sobre 6,53 € (6,99 sin el 7 %)', conIgicDentro?.baseCentimos === 653)
     const r1 = await registrarComision(orgA.id, { id: f!.id, baseCentimos: f!.baseCentimos })
     comprobar('cada cuota pagada apunta la comisión', r1.apuntada && r1.comisionCentimos === 140)
     const r2 = await registrarComision(orgA.id, { id: f!.id, baseCentimos: f!.baseCentimos })
